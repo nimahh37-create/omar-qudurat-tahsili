@@ -1,4 +1,4 @@
-// مبادرة الأستاذ عمر هرشان — منطق المنصة
+// مبادرة لتحفيز ودعم طلاب ثاني وثالث ثانوي في القدرات والتحصيلي — مدرسة الأمير نايف الثانوية — منطق المنصة
 const LS_USER='omar_user', LS_USERS='omar_users', LS_RESULTS='omar_results';
 const OWNER_CODE='1234';
 
@@ -99,7 +99,7 @@ function login(){
  const users=getUsers();
  if(!users.find(u=>u.name===name&&u.school===school)) {users.push(user);saveUsers(users);}
  renderUser();renderStats();
- alert('أهلاً '+name+' ('+role+') في مبادرة الأستاذ عمر هرشان');
+ alert('أهلاً '+name+' ('+role+') في مبادرة مدرسة الأمير نايف الثانوية');
  if(role==='ولي أمر')go('parent');else if(role==='صاحب المبادرة')go('dashboard');else go('exams');
 }
 function logout(){localStorage.removeItem(LS_USER);renderUser();}
@@ -148,7 +148,7 @@ function submitExam(auto){
 }
 function showCert(score,title){
  const u=getUser();
- document.getElementById('certArea').innerHTML='<div class="cert" id="certPrint"><div class="seal">🏅</div><p>مبادرة الأستاذ عمر هرشان للقدرات والتحصيلي</p><h2>شهادة شكر وتقدير</h2><p>تشهد المبادرة بأن</p><div class="cname">'+u.name+'</div><p>من مدرسة: <b>'+u.school+'</b></p><p>قد أتمّ مهمة <b>'+title+'</b> بتفوق وحصل على درجة <b>'+score+'%</b></p><p class="muted">بتاريخ '+new Date().toLocaleDateString('ar-SA')+'</p><div style="display:flex;justify-content:space-between;margin-top:20px"><span>صاحب المبادرة<br><b>الأستاذ عمر هرشان</b></span><span>التوقيع<br>________</span></div><br><button class="btn primary" onclick="window.print()">🖨️ طباعة الشهادة</button></div>';
+ document.getElementById('certArea').innerHTML='<div class="cert" id="certPrint"><div class="seal">🏅</div><p>مدرسة الأمير نايف الثانوية — مبادرة لتحفيز ودعم طلاب ثاني وثالث ثانوي في القدرات والتحصيلي</p><h2>شهادة شكر وتقدير</h2><p>تشهد المبادرة بأن</p><div class="cname">'+u.name+'</div><p>من مدرسة: <b>'+u.school+'</b></p><p>قد أتمّ مهمة <b>'+title+'</b> بتفوق وحصل على درجة <b>'+score+'%</b></p><p class="muted">بتاريخ '+new Date().toLocaleDateString('ar-SA')+'</p><div style="display:flex;justify-content:space-between;margin-top:20px"><span>إدارة المبادرة<br><b>مدرسة الأمير نايف الثانوية</b></span><span>التوقيع<br>________</span></div><br><button class="btn primary" onclick="window.print()">🖨️ طباعة الشهادة</button></div>';
  window.scrollTo({top:document.getElementById('certArea').offsetTop-80,behavior:'smooth'});
 }
 function renderMyResults(){
