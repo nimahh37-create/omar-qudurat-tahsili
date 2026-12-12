@@ -1,6 +1,6 @@
 // مبادرة لتحفيز ودعم طلاب ثاني وثالث ثانوي في القدرات والتحصيلي — مدرسة الأمير نايف الثانوية — منطق المنصة
 const LS_USER='omar_user', LS_USERS='omar_users', LS_RESULTS='omar_results';
-const OWNER_CODE='1234';
+const OWNER_CODE='0199';
 
 const QUIZZES={
 quant:{title:'محاكي القدرات الكمي',time:15*60,qs:[
@@ -93,7 +93,7 @@ function login(){
  const name=document.getElementById('inName').value.trim();
  const role=document.getElementById('inRole').value;
  if(!school||!name){alert('فضلاً أدخل اسم المدرسة والاسم الكامل');return;}
- if(role==='صاحب المبادرة'&&document.getElementById('inPass').value!==OWNER_CODE){alert('رمز صاحب المبادرة غير صحيح (للتجربة: 1234)');return;}
+ if(role==='صاحب المبادرة'&&document.getElementById('inPass').value!==OWNER_CODE){alert('رمز صاحب المبادرة غير صحيح');return;}
  const user={school,name,role,date:new Date().toLocaleDateString('ar-SA')};
  localStorage.setItem(LS_USER,JSON.stringify(user));
  const users=getUsers();
@@ -179,7 +179,7 @@ function parentFollow(all){
 
 // لوحة صاحب المبادرة
 function openDashboard(){
- if(document.getElementById('dashPass').value!==OWNER_CODE){alert('الرمز غير صحيح (للتجربة: 1234)');return;}
+ if(document.getElementById('dashPass').value!==OWNER_CODE){alert('الرمز غير صحيح');return;}
  document.getElementById('dashGate').style.display='none';document.getElementById('dashBody').style.display='block';renderDashboard();
 }
 function renderDashboard(){
