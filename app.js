@@ -86,6 +86,82 @@ function escHtml(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){r
 function pad2(n){return String(n).padStart(2,'0');}
 function localDayKey(d){return d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate());}
 function normalizeDigits(v){return String(v==null?'':v).replace(/[٠-٩]/g,function(d){return '٠١٢٣٤٥٦٧٨٩'.indexOf(d);}).replace(/[۰-۹]/g,function(d){return '۰۱۲۳۴۵۶۷۸۹'.indexOf(d);});}
+let hijriFormatterCache=null;
+const hijriDateCache={};
+function normalizeArabicName(s){return String(s==null?'':s).replace(/[\u064B-\u0652\u0670\u0640]/g,'').replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/\s+/g,' ').trim();}
+function hijriFormatter(){
+  if(!hijriFormatterCache){
+    try{hijriFormatterCache=new Intl.DateTimeFormat('en-US-u-ca-islamic-umalqura',{year:'numeric',month:'numeric',day:'numeric'});}catch(e){hijriFormatterCache=null;}
+  }
+  return hijriFormatterCache;
+}
+function hijriApproxDate(hy,hm,hd){
+  const jd=hd+Math.ceil(29.5*(hm-1))+(hy-1)*354+Math.floor((3+11*hy)/30)+1948439;
+  let l=jd+68569;
+  const n=Math.floor((4*l)/146097);l=l-Math.floor((146097*n+3)/4);
+  const i=Math.floor((4000*(l+1))/1461001);l=l-Math.floor((1461*i)/4)+31;
+  const j=Math.floor((80*l)/2447);
+  const day=l-Math.floor((2447*j)/80);l=Math.floor(j/11);
+  const month=j+2-12*l,year=100*(n-49)+i+l;
+  return {year:year,month:month,day:day};
+}
+function parseHijriDate(raw){
+  const text=normalizeDigits(raw).replace(/[\u200e\u200f\u061c]/g,' ').replace(/\s+/g,' ').trim();
+  if(!text)return null;
+  const match=text.match(/(\d{1,2})\s+([\u0621-\u064A]+(?:\s+[\u0621-\u064A]+)*?)\s*[،,]?\s*(\d{4})/);
+  if(!match)return null;
+  const months={'محرم':1,'صفر':2,'ربيع الاول':3,'ربيع الاخر':4,'ربيع الثاني':4,'جمادى الاولي':5,'جمادى الاخرة':6,'جمادى الثانية':6,'رجب':7,'شعبان':8,'رمضان':9,'شوال':10,'ذو القعده':11,'ذو القعدة':11,'ذو الحجه':12,'ذو الحجة':12};
+  const hm=months[normalizeArabicName(match[2])];
+  const hd=parseInt(match[1],10),hy=parseInt(match[3],10);
+  if(!hm||!hy||hy<1300||hy>1600||hd<1||hd>30)return null;
+  let h=12,mi=0,se=0;
+  const tm=text.match(/(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([صم])?/);
+  if(tm){
+    h=parseInt(tm[1],10);mi=parseInt(tm[2],10);se=parseInt(tm[3]||'0',10);
+    if(tm[4]==='م'&&h<12)h+=12;
+    if(tm[4]==='ص'&&h===12)h=0;
+  }
+  const key=hy+'-'+hm+'-'+hd;
+  if(Object.prototype.hasOwnProperty.call(hijriDateCache,key)){
+    const cached=new Date(hijriDateCache[key]);cached.setHours(h,mi,se,0);return cached;
+  }
+  const fmt=hijriFormatter();
+  if(!fmt)return null;
+  const approx=hijriApproxDate(hy,hm,hd);
+  const searchStart=new Date(approx.year,approx.month-1,approx.day-8,12,0,0,0);
+  let found=null;
+  for(let i=0;i<17;i++){
+    const cand=new Date(searchStart);cand.setDate(searchStart.getDate()+i);
+    const parts=fmt.formatToParts(cand);
+    let py=0,pm=0,pd=0;
+    parts.forEach(function(p){
+      if(p.type==='year')py=parseInt(p.value,10);
+      else if(p.type==='month')pm=parseInt(p.value,10);
+      else if(p.type==='day')pd=parseInt(p.value,10);
+    });
+    if(py===hy&&pm===hm&&pd===hd){found=cand;break;}
+  }
+  if(!found){
+    const approxYear=Math.floor(hy+622-hy/33);
+    const start=new Date(approxYear,0,1,12,0,0,0);
+    for(let i=0;i<800&&!found;i++){
+      const cand=new Date(start);cand.setDate(start.getDate()+i);
+      const parts=fmt.formatToParts(cand);
+      let py=0,pm=0,pd=0;
+      parts.forEach(function(p){
+        if(p.type==='year')py=parseInt(p.value,10);
+        else if(p.type==='month')pm=parseInt(p.value,10);
+        else if(p.type==='day')pd=parseInt(p.value,10);
+      });
+      if(py===hy&&pm===hm&&pd===hd)found=cand;
+    }
+  }
+  if(!found)return null;
+  const base=new Date(found);base.setHours(12,0,0,0);
+  hijriDateCache[key]=base.getTime();
+  const out=new Date(base);out.setHours(h,mi,se,0);
+  return out;
+}
 function resultTime(r){
   if(!r)return 0;
   const ts=Number(r.ts);
@@ -97,6 +173,8 @@ function resultTime(r){
   }
   const raw=normalizeDigits(r.date).replace(/[\u200e\u200f\u061c]/g,' ').trim();
   if(!raw)return 0;
+  const hijriDate=parseHijriDate(raw);
+  if(hijriDate)return hijriDate.getTime();
   const m=raw.match(/(\d{1,2})\s*[\/\-]\s*(\d{1,2})\s*[\/\-]\s*(\d{4})(?:[^\d]{0,12}(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([صم])?)?/);
   if(m){
     let h=parseInt(m[4]||'0',10),mi=parseInt(m[5]||'0',10),se=parseInt(m[6]||'0',10);
@@ -109,6 +187,19 @@ function resultTime(r){
   return Number.isNaN(fallback)?0:fallback;
 }
 function resultDay(r){const t=resultTime(r);return t?localDayKey(new Date(t)):'';}
+function migrateResultDates(){
+  try{
+    const rows=getResults();let changed=false;
+    rows.forEach(function(r){
+      if(!r||(Number.isFinite(Number(r.ts))&&Number(r.ts)>0))return;
+      if(r.dateISO&&/^\d{4}-\d{2}-\d{2}/.test(String(r.dateISO)))return;
+      const t=resultTime(r);
+      if(!t)return;
+      r.ts=t;r.dateISO=localDayKey(new Date(t));changed=true;
+    });
+    if(changed)saveResults(rows);
+  }catch(e){}
+}
 function resultDateLabel(r){
   const raw=String(r&&r.date!=null?r.date:'').trim();
   if(raw){
@@ -142,13 +233,15 @@ document.querySelectorAll('.nav button').forEach(b=>b.onclick=()=>go(b.dataset.s
 function switchTab(id,btn){btn.parentElement.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));btn.classList.add('active');btn.parentElement.parentElement.querySelectorAll('.tabpanel').forEach(p=>p.classList.remove('show'));document.getElementById('tab-'+id).classList.add('show');}
 
 // دخول
-document.getElementById('inRole').addEventListener('change',e=>{document.getElementById('ownerPassWrap').style.display=e.target.value==='صاحب المبادرة'?'block':'none';});
+function isStaffRole(role){return role==='صاحب المبادرة'||role==='معلم'||role==='مدير';}
+document.getElementById('inRole').addEventListener('change',e=>{document.getElementById('ownerPassWrap').style.display=isStaffRole(e.target.value)?'block':'none';});
 function login(){
  const school=document.getElementById('inSchool').value.trim();
  const name=document.getElementById('inName').value.trim();
  const role=document.getElementById('inRole').value;
  if(!school||!name){alert('فضلاً أدخل اسم المدرسة والاسم الكامل');return;}
- if(role==='صاحب المبادرة'&&document.getElementById('inPass').value!==OWNER_CODE){alert('رمز صاحب المبادرة غير صحيح');return;}
+ const staff=isStaffRole(role);
+ if(staff&&document.getElementById('inPass').value!==OWNER_CODE){alert('رمز الدخول الإداري غير صحيح');return;}
  const now=new Date();
  const user={school,name,role,date:now.toLocaleDateString('ar-SA'),dateISO:localDayKey(now)};
  localStorage.setItem(LS_USER,JSON.stringify(user));
@@ -156,16 +249,23 @@ function login(){
  if(!users.find(u=>u.name===name&&u.school===school)) {users.push(user);saveUsers(users);}
  renderUser();renderStats();
  alert('أهلاً '+name+' ('+role+') في مبادرة مدرسة الأمير نايف الثانوية');
- if(role==='ولي أمر')go('parent');else if(role==='صاحب المبادرة')go('dashboard');else go('exams');
+ if(role==='ولي أمر')go('parent');else if(staff){unlockDashboard();go('dashboard');}else go('exams');
 }
-function logout(){localStorage.removeItem(LS_USER);renderUser();}
+function logout(){
+ localStorage.removeItem(LS_USER);renderUser();
+ const gate=document.getElementById('dashGate'),body=document.getElementById('dashBody'),pass=document.getElementById('dashPass');
+ if(gate)gate.style.display='block';
+ if(body)body.style.display='none';
+ if(pass)pass.value='';
+}
 function renderUser(){
  const u=getUser();const box=document.getElementById('userbox');
  box.innerHTML=u?('👤 '+u.name+' • '+u.role+' • '+u.school+' <button onclick="logout()">خروج</button>'):('زائر — سجّل الدخول للاختبار وحفظ نتيجتك');
 }
 function renderStats(){
  const users=getUsers(),res=getResults();
- document.getElementById('stStudents').textContent=users.filter(u=>u.role==='طالب').length||users.length;
+ const students=users.filter(u=>u.role==='طالب'||(u.role!=='ولي أمر'&&!isStaffRole(u.role)));
+ document.getElementById('stStudents').textContent=students.length;
  document.getElementById('stTests').textContent=res.length;
  document.getElementById('stAvg').textContent=(res.length?Math.round(res.reduce((s,r)=>s+r.score,0)/res.length):0)+'%';
 }
@@ -237,11 +337,15 @@ function parentFollow(all){
 // لوحة المعلم وصاحب المبادرة
 let dashRange='all';
 
+function unlockDashboard(){
+  const gate=document.getElementById('dashGate'),body=document.getElementById('dashBody');
+  if(gate)gate.style.display='none';
+  if(body)body.style.display='block';
+  renderDashboard();
+}
 function openDashboard(){
   if(document.getElementById('dashPass').value!==OWNER_CODE){alert('الرمز غير صحيح');return;}
-  document.getElementById('dashGate').style.display='none';
-  document.getElementById('dashBody').style.display='block';
-  renderDashboard();
+  unlockDashboard();
 }
 function dashRangeInfo(){
   let kind=dashRange,from='',to='';
@@ -297,7 +401,7 @@ function collectDashData(){
   }
   users.forEach(function(u){
     if(!u||!u.name)return;
-    if(u.role==='ولي أمر'||u.role==='صاحب المبادرة')return;
+    if(u.role==='ولي أمر'||isStaffRole(u.role))return;
     addStudent(u.name,u.school,true,u.dateISO?String(u.dateISO).slice(0,10):'');
   });
   results.forEach(function(r){
@@ -482,6 +586,7 @@ function printWeeklyReport(){
 }
 function clearData(){if(confirm('مسح كل النتائج والمستخدمين؟')){localStorage.removeItem(LS_RESULTS);localStorage.removeItem(LS_USERS);dashRange='all';renderDashboard();renderStats();renderMyResults();}}
 
+migrateResultDates();
 renderUser();renderStats();renderMyResults();
 window.addEventListener('storage',function(e){
  if(e.key!==LS_RESULTS&&e.key!==LS_USERS)return;
