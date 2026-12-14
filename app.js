@@ -237,6 +237,12 @@ function parentFollow(all){
 // لوحة المعلم وصاحب المبادرة
 let dashRange='all';
 
+function openDashboard(){
+  if(document.getElementById('dashPass').value!==OWNER_CODE){alert('الرمز غير صحيح');return;}
+  document.getElementById('dashGate').style.display='none';
+  document.getElementById('dashBody').style.display='block';
+  renderDashboard();
+}
 function dashRangeInfo(){
   let kind=dashRange,from='',to='';
   if(kind==='this'||kind==='last'){
