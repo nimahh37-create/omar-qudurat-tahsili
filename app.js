@@ -249,10 +249,11 @@ function login(){
  if(!users.find(u=>u.name===name&&u.school===school)) {users.push(user);saveUsers(users);}
  renderUser();renderStats();
  alert('أهلاً '+name+' ('+role+') في مبادرة مدرسة الأمير نايف الثانوية');
+ cloudPushSoon(true);
  if(role==='ولي أمر')go('parent');else if(staff){unlockDashboard();go('dashboard');}else go('exams');
 }
 function logout(){
- localStorage.removeItem(LS_USER);renderUser();
+ localStorage.removeItem(LS_USER);renderUser();stopCloudPolling();
  const gate=document.getElementById('dashGate'),body=document.getElementById('dashBody'),pass=document.getElementById('dashPass');
  if(gate)gate.style.display='block';
  if(body)body.style.display='none';
@@ -294,6 +295,7 @@ function submitExam(auto){
  const now=new Date();
  const rec={student:u.name,school:u.school,role:u.role,exam:ex.title,examId:currentExam,score,correct,total:ex.qs.length,date:now.toLocaleString('ar-SA'),dateISO:localDayKey(now),ts:now.getTime()};
  const res=getResults();res.push(rec);saveResults(res);
+ cloudPushSoon(true);
  let html='<div class="result"><h3>'+(score>=60?'🎉 أحسنت '+u.name+'!':'📝 نتيجتك يا '+u.name)+'</h3><p style="font-size:40px;margin:6px"><b>'+score+'%</b></p><p>الإجابات الصحيحة: '+correct+' من '+ex.qs.length+(auto?' (انتهى الوقت وتم التسليم تلقائياً)':'')+'</p>';
  if(score>=60){html+='<button class="btn primary" onclick=\'showCert('+JSON.stringify(score)+','+JSON.stringify(ex.title)+')\'>🎓 إصدار شهادة الشكر</button>';}
  else{html+='<p class="muted">تحتاج 60% للحصول على الشهادة — راجع الإثراءات وحاول مجدداً.</p>';}
@@ -311,7 +313,9 @@ function showCert(score,title){
 function renderMyResults(){
  const u=getUser();if(!u){document.getElementById('myResults').innerHTML='<p class="muted">سجّل الدخول لعرض نتائجك.</p>';return;}
  const mine=getResults().filter(r=>r.student===u.name);
- document.getElementById('myResults').innerHTML=mine.length?('<table><tr><th>الاختبار</th><th>الدرجة</th><th>صح/كلي</th><th>التاريخ</th><th>شهادة</th></tr>'+mine.map(m=>'<tr><td>'+m.exam+'</td><td><b>'+m.score+'%</b></td><td>'+m.correct+'/'+m.total+'</td><td>'+m.date+'</td><td>'+(m.score>=60?'🎓 مستحقة':'—')+'</td></tr>').join('')+'</table>'):'<p class="muted">لا توجد نتائج بعد — ابدأ أول اختبار محاكٍ.</p>';
+ if(!mine.length){document.getElementById('myResults').innerHTML='<p class="muted">لا توجد نتائج بعد — ابدأ أول اختبار محاكٍ.</p>';return;}
+ const syncNote=(u.role!=='ولي أمر'&&!isStaffRole(u.role))?'<div class="notice" style="margin-top:10px">🔄 <b>مزامنة النتائج:</b> تُرسل نتائجك تلقائياً إلى لوحة معلم المبادرة عند فتح المنصة.<br><button class="btn" type="button" onclick="cloudPushNow(true)">📤 إرسال نتائجي الآن</button> <small id="mySyncStatus" class="muted"></small></div>':'';
+ document.getElementById('myResults').innerHTML=('<table><tr><th>الاختبار</th><th>الدرجة</th><th>صح/كلي</th><th>التاريخ</th><th>شهادة</th></tr>'+mine.map(m=>'<tr><td>'+m.exam+'</td><td><b>'+m.score+'%</b></td><td>'+m.correct+'/'+m.total+'</td><td>'+m.date+'</td><td>'+(m.score>=60?'🎓 مستحقة':'—')+'</td></tr>').join('')+'</table>'+syncNote);
 }
 
 // ولي الأمر
@@ -342,6 +346,8 @@ function unlockDashboard(){
   if(gate)gate.style.display='none';
   if(body)body.style.display='block';
   renderDashboard();
+  startCloudPolling();
+  cloudPullResults(false);
 }
 function openDashboard(){
   if(document.getElementById('dashPass').value!==OWNER_CODE){alert('الرمز غير صحيح');return;}
@@ -358,7 +364,7 @@ function dashRangeInfo(){
     kind='all';
   }
   if(kind!=='all'&&(!from||!to||from>to)){kind='all';from='';to='';}
-  if(kind==='all')return {kind:'all',from:'',to:'',label:'كل الفترات',note:'جميع النتائج المسجلة على هذا الجهاز حتى تاريخ العرض.'};
+  if(kind==='all')return {kind:'all',from:'',to:'',label:'كل الفترات',note:'جميع النتائج المحلية والمزامنة من أجهزة الطلاب حتى تاريخ العرض.'};
   return {kind:kind,from:from,to:to,label:kind==='this'?'هذا الأسبوع':kind==='last'?'الأسبوع الماضي':'فترة مخصصة',note:'من '+fmtDayKey(from)+' إلى '+fmtDayKey(to)};
 }
 function syncDashRangeUI(){
@@ -455,7 +461,7 @@ function renderDashboard(){
   const data=collectDashData(),s=data.stats;
   const support=Math.max(0,s.tested-s.passed);
   const studentsLabel=data.search?'طلاب مطابقون':'إجمالي الطلاب';
-  document.getElementById('dashPeriod').innerHTML='<b>📅 '+escHtml(data.range.label)+':</b> '+escHtml(data.range.note)+(data.search?' • <b>البحث:</b> «'+escHtml(data.search)+'»':'')+'<br><small class="muted">تُعرض البيانات المحفوظة محلياً على هذا الجهاز فقط.</small>';
+  document.getElementById('dashPeriod').innerHTML='<b>📅 '+escHtml(data.range.label)+':</b> '+escHtml(data.range.note)+(data.search?' • <b>البحث:</b> «'+escHtml(data.search)+'»':'')+'<br><small class="muted">تُدمج البيانات المحلية مع النتائج التي يرسلها الطلاب عند فتح المنصة.</small>';
   document.getElementById('dashCards').innerHTML=
     '<div class="card dash-kpi"><b>'+s.students+'</b><span>'+studentsLabel+'</span><small>'+s.registered+' مسجل • '+s.resultOnly+' من النتائج</small></div>'+
     '<div class="card dash-kpi"><b>'+s.tested+'</b><span>اختبروا في الفترة</span><small>من أصل '+s.students+' طالب</small></div>'+
@@ -576,7 +582,7 @@ function printWeeklyReport(){
     '<table><thead><tr><th>الطالب</th><th>المدرسة</th><th>الاختبار</th><th>الدرجة</th><th>صح / الكلي</th><th>المصدر</th><th>التاريخ</th></tr></thead><tbody>'+detailRows+'</tbody></table>',
     '<p class="note"><b>ملخص الدعم:</b> '+s.passed+' مجتاز • '+support+' بحاجة إلى دعم • متوسط الدرجات '+s.avg+'%.</p>',
     '<div class="sign"><span>إعداد: إدارة المبادرة — مدرسة الأمير نايف الثانوية</span><span>التوقيع: ____________________</span></div>',
-    '<div class="foot">تم إصدار هذا التقرير من منصة المبادرة • البيانات معروضة من السجلات المحفوظة محلياً على هذا الجهاز.</div>',
+    '<div class="foot">تم إصدار هذا التقرير من منصة المبادرة • البيانات المحلية والنتائج المزامنة من أجهزة الطلاب.</div>',
     '</body></html>'
   ].join('');
   const win=window.open('','_blank');
@@ -586,8 +592,116 @@ function printWeeklyReport(){
 }
 function clearData(){if(confirm('مسح كل النتائج والمستخدمين؟')){localStorage.removeItem(LS_RESULTS);localStorage.removeItem(LS_USERS);dashRange='all';renderDashboard();renderStats();renderMyResults();}}
 
+// ===== مزامنة نتائج الطلاب بين الأجهزة =====
+const CLOUD_DEFAULT_TOPIC='omar-sync-8d3f6a1c9e4b7f20';
+let cloudPulling=false,cloudPollTimer=null,cloudPushTimer=null;
+
+function cloudTopic(){return localStorage.getItem('omar_cloud_topic')||CLOUD_DEFAULT_TOPIC;}
+function cloudUrl(path){return 'https://ntfy.sh/'+encodeURIComponent(cloudTopic())+(path||'');}
+function cloudText(v,max){
+  return String(v==null?'':v).replace(/[\u0000-\u001F<>]/g,' ').replace(/\s+/g,' ').trim().slice(0,max||120);
+}
+function cloudScore(v){const n=Number(v);return Number.isFinite(n)?Math.max(0,Math.min(100,Math.round(n))):0;}
+function cloudCurrentStudent(){
+  const u=getUser();
+  if(!u||!u.name)return null;
+  if(u.role==='ولي أمر'||isStaffRole(u.role))return null;
+  return u;
+}
+function cloudStudentStatus(msg){const el=document.getElementById('mySyncStatus');if(el)el.textContent=msg;}
+function compactCloudResult(r){
+  const rec={e:cloudText(r.exam,120),i:cloudText(r.examId,40),sc:cloudScore(r.score),d:cloudText(r.date,80),di:cloudText(r.dateISO,10),ts:Number(r.ts)||0};
+  if(r.correct!=null&&Number.isFinite(Number(r.correct)))rec.c=Number(r.correct);
+  if(r.total!=null&&Number.isFinite(Number(r.total)))rec.t=Number(r.total);
+  return rec;
+}
+function cloudResultKey(r){
+  return [cloudText(r.student,120),cloudText(r.school,120),cloudText(r.exam,120),Number(r.ts)||cloudText(r.date,80),cloudScore(r.score)].join('|');
+}
+function cloudPushNow(force){
+  const u=cloudCurrentStudent();
+  if(!u)return Promise.resolve(false);
+  const last=Number(localStorage.getItem('omar_cloud_push_last')||0);
+  if(!force&&Date.now()-last<6*60*60*1000)return Promise.resolve(false);
+  const mine=getResults().filter(function(r){return r&&r.student===u.name;});
+  const payload={t:'omar-results',v:1,n:cloudText(u.name,120),s:cloudText(u.school,120),r:mine.slice(-40).map(compactCloudResult)};
+  let body=JSON.stringify(payload);
+  while(body.length>3600&&payload.r.length>1){payload.r=payload.r.slice(1);body=JSON.stringify(payload);}
+  if(body.length>3600){payload.r=[];body=JSON.stringify(payload);}
+  cloudStudentStatus('⏳ جاري إرسال النتائج...');
+  return fetch(cloudUrl(''),{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:body})
+    .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);localStorage.setItem('omar_cloud_push_last',String(Date.now()));cloudStudentStatus('✅ تم إرسال نتائجك إلى لوحة المعلم');return true;})
+    .catch(function(){cloudStudentStatus('⚠️ تعذر الإرسال — سيُعاد عند فتح المنصة أو عبر زر الإرسال');return false;});
+}
+function cloudPushSoon(force){
+  if(cloudPushTimer)clearTimeout(cloudPushTimer);
+  cloudPushTimer=setTimeout(function(){cloudPushTimer=null;cloudPushNow(force);},force?400:1200);
+}
+function mergeCloudPayload(p){
+  const name=cloudText(p&&p.n,120),school=cloudText(p&&p.s,120);
+  if(!name)return {results:0,students:0};
+  const users=getUsers();let addedStudents=0;
+  if(!users.some(function(u){return u&&u.name===name&&(u.school||'')===school&&u.role!=='ولي أمر'&&!isStaffRole(u.role);})){
+    users.push({name:name,school:school,role:'طالب',date:new Date().toLocaleString('ar-SA'),dateISO:localDayKey(new Date()),source:'مزامنة'});
+    saveUsers(users);addedStudents=1;
+  }
+  const rows=getResults();let addedResults=0;
+  (Array.isArray(p&&p.r)?p.r:[]).slice(0,40).forEach(function(x){
+    if(!x||!x.e)return;
+    const rec={student:name,school:school,role:'طالب',exam:cloudText(x.e,120),examId:cloudText(x.i,40),score:cloudScore(x.sc),date:cloudText(x.d,80),dateISO:cloudText(x.di,10),ts:Number(x.ts)||0,source:'مزامنة'};
+    if(x.c!=null&&Number.isFinite(Number(x.c)))rec.correct=Number(x.c);
+    if(x.t!=null&&Number.isFinite(Number(x.t)))rec.total=Number(x.t);
+    if(!rec.dateISO||!rec.ts){const t=resultTime(rec);if(t){rec.ts=t;rec.dateISO=localDayKey(new Date(t));}}
+    if(!rec.date)rec.date=rec.dateISO||new Date(rec.ts||Date.now()).toLocaleString('ar-SA');
+    if(rows.some(function(r){return cloudResultKey(r)===cloudResultKey(rec);}))return;
+    rows.push(rec);addedResults++;
+  });
+  if(addedResults)saveResults(rows);
+  return {results:addedResults,students:addedStudents};
+}
+function cloudStatusLine(msg){
+  const el=document.getElementById('cloudStatus');if(!el)return;
+  const last=Number(localStorage.getItem('omar_cloud_last')||0);
+  const stamp=last?'آخر مزامنة: '+new Date(last).toLocaleTimeString('ar-SA'):'آخر مزامنة: لم تتم بعد';
+  el.innerHTML='🌐 <b>المزامنة السحابية:</b> '+escHtml(msg)+' <small class="muted">'+escHtml(stamp)+'</small><br><small class="muted">تتم المزامنة أثناء فتح اللوحة؛ افتحها دورياً. ليصل سجل طالب، اطلب منه فتح المنصة مرة واحدة بعد التحديث.</small>';
+}
+function cloudPullResults(manual){
+  if(cloudPulling)return Promise.resolve(0);
+  cloudPulling=true;
+  cloudStatusLine('جارٍ سحب نتائج الطلاب من أجهزتهم...');
+  const since=localStorage.getItem('omar_cloud_since')||'all';
+  return fetch(cloudUrl('/json?poll=1&since='+encodeURIComponent(since)),{headers:{Accept:'application/json'}})
+    .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.text();})
+    .then(function(txt){
+      let addedResults=0,addedStudents=0;
+      String(txt||'').split('\n').filter(Boolean).forEach(function(line){
+        let m;try{m=JSON.parse(line);}catch(e){return;}
+        if(!m||m.event!=='message'||!m.message)return;
+        let p;try{p=JSON.parse(m.message);}catch(e){return;}
+        if(!p||p.t!=='omar-results')return;
+        const res=mergeCloudPayload(p);addedResults+=res.results;addedStudents+=res.students;
+      });
+      localStorage.setItem('omar_cloud_since',String(Math.floor(Date.now()/1000)-120));
+      localStorage.setItem('omar_cloud_last',String(Date.now()));
+      cloudPulling=false;
+      if(addedResults||addedStudents){renderStats();renderDashboard();}
+      cloudStatusLine((addedResults||addedStudents)?('تم استيراد '+addedResults+' نتيجة'+(addedStudents?(' و'+addedStudents+' طالب'):'')+'.'):'لا توجد نتائج جديدة.');
+      return addedResults;
+    })
+    .catch(function(){cloudPulling=false;cloudStatusLine('تعذر الاتصال بخدمة المزامنة. تحقق من الإنترنت ثم أعد المحاولة.');return 0;});
+}
+function startCloudPolling(){
+  if(cloudPollTimer)return;
+  cloudPollTimer=setInterval(function(){
+    const sec=document.getElementById('sec-dashboard'),body=document.getElementById('dashBody');
+    if(sec&&sec.classList.contains('show')&&body&&body.style.display!=='none')cloudPullResults(false);
+  },15000);
+}
+function stopCloudPolling(){if(cloudPollTimer){clearInterval(cloudPollTimer);cloudPollTimer=null;}}
+
 migrateResultDates();
 renderUser();renderStats();renderMyResults();
+cloudPushSoon(false);
 window.addEventListener('storage',function(e){
  if(e.key!==LS_RESULTS&&e.key!==LS_USERS)return;
  renderStats();

@@ -356,7 +356,7 @@
 <!-- DASHBOARD -->
 <section id="sec-dashboard" class="panel">
   <h2 class="sec-title">📊 لوحة المعلم وصاحب المبادرة — متابعة الطلاب والتقارير الأسبوعية</h2>
-  <p class="muted">خاصة بإدارة المبادرة في مدرسة الأمير نايف الثانوية: عدد الطلاب، الاجتياز، الاختبارات، الإنجازات، بيانات الطلاب، وتقرير أسبوعي قابل للطباعة. تُعرض النتائج المحفوظة على هذا الجهاز.</p>
+  <p class="muted">خاصة بإدارة المبادرة في مدرسة الأمير نايف الثانوية: عدد الطلاب، الاجتياز، الاختبارات، الإنجازات، بيانات الطلاب، وتقرير أسبوعي قابل للطباعة. تُدمج النتائج المحلية مع النتائج المزامنة من أجهزة الطلاب.</p>
   <div id="dashGate" class="card">
     <h3>هذه اللوحة محمية</h3>
     <p class="muted">أدخل رمز المعلم / صاحب المبادرة لعرض المؤشرات</p>
@@ -378,8 +378,10 @@
     <div class="row">
       <input id="dashSearch" placeholder="بحث باسم الطالب أو المدرسة..." oninput="renderDashboard()">
       <button class="btn primary" type="button" onclick="printWeeklyReport()" title="يطبع الفترة المحددة أعلاه">🖨️ طباعة التقرير</button>
+      <button class="btn" type="button" onclick="cloudPullResults(true)" title="سحب نتائج الطلاب من أجهزتهم">🔄 مزامنة النتائج</button>
       <button class="btn danger" type="button" onclick="clearData()">مسح كل البيانات</button>
     </div>
+    <div id="cloudStatus" class="notice">🌐 <b>المزامنة السحابية:</b> تُسحب نتائج الطلاب تلقائياً من أجهزتهم عند فتح اللوحة. <small class="muted">آخر مزامنة: لم تتم بعد.</small><br><small class="muted">ليصل سجل طالب، اطلب منه فتح المنصة مرة واحدة بعد التحديث.</small></div>
     <h3>👥 بيانات الطلاب والاجتياز والإنجازات</h3>
     <div id="dashTable"></div>
     <h3>🧾 سجل النتائج التفصيلي للفترة</h3>
@@ -396,6 +398,6 @@
   <b>🏫 مدرسة الأمير نايف الثانوية — مبادرة لتحفيز ودعم طلاب ثاني وثالث ثانوي في القدرات والتحصيلي</b><br>المراجع: ناصر عبدالكريم • المعاصر • المفكر • أينشتاين + التجميعات المهمة • جميع النتائج تُحفظ محلياً في جهاز المستخدم
 </footer>
 
-<script src="app.js?v=8"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>
