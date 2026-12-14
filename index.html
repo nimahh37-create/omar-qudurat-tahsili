@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>مبادرة لتحفيز ودعم طلاب ثاني وثالث ثانوي في القدرات والتحصيلي | مدرسة الأمير نايف الثانوية</title>
 <meta name="description" content="مبادرة لتحفيز ودعم طلاب ثاني وثالث ثانوي في القدرات والتحصيلي — مدرسة الأمير نايف الثانوية. مرجع شامل للقدرات والتحصيلي مع اختبارات محاكية وشهادات.">
-<link rel="stylesheet" href="styles.css?v=2">
+<link rel="stylesheet" href="styles.css?v=4">
 </head>
 <body>
 
@@ -28,7 +28,7 @@
     <button data-sec="courses">🎓 دليل الدورات</button>
     <button data-sec="mustaqbal">📱 تطبيق مستقبلهم</button>
     <button data-sec="parent">ولي الأمر</button>
-    <button data-sec="dashboard">صاحب المبادرة</button>
+    <button data-sec="dashboard">👨‍🏫 لوحة المعلم</button>
   </nav>
   <div class="userbox" id="userbox"></div>
 </header>
@@ -352,25 +352,38 @@
 
 <!-- DASHBOARD -->
 <section id="sec-dashboard" class="panel">
-  <h2 class="sec-title">📊 لوحة صاحب المبادرة — المؤشرات والإنجاز</h2>
-  <p class="muted">خاصة بإدارة المبادرة في مدرسة الأمير نايف الثانوية: مؤشرات حية + تحليل نتائج + طباعة تقرير.</p>
+  <h2 class="sec-title">📊 لوحة المعلم وصاحب المبادرة — متابعة الطلاب والتقارير الأسبوعية</h2>
+  <p class="muted">خاصة بإدارة المبادرة في مدرسة الأمير نايف الثانوية: عدد الطلاب، الاجتياز، الاختبارات، الإنجازات، بيانات الطلاب، وتقرير أسبوعي قابل للطباعة. تُعرض النتائج المحفوظة على هذا الجهاز.</p>
   <div id="dashGate" class="card">
     <h3>هذه اللوحة محمية</h3>
-    <p class="muted">أدخل رمز صاحب المبادرة لعرض المؤشرات</p>
+    <p class="muted">أدخل رمز المعلم / صاحب المبادرة لعرض المؤشرات</p>
     <div class="row"><input id="dashPass" type="password" placeholder="الرمز"><button class="btn primary" onclick="openDashboard()">فتح اللوحة</button></div>
   </div>
   <div id="dashBody" style="display:none">
-    <div class="grid4" id="dashCards"></div>
-    <h3>متوسط الدرجات حسب الاختبار</h3>
-    <div id="dashBars"></div>
-    <h3>سجل جميع الطلاب والإنجاز</h3>
-    <div class="row">
-      <input id="dashSearch" placeholder="بحث باسم أو مدرسة..." oninput="renderDashboard()">
-      <button class="btn" onclick="window.print()">🖨️ طباعة تقرير التحليل</button>
-      <button class="btn danger" onclick="clearData()">مسح كل البيانات</button>
+    <div class="week-tools" aria-label="اختيار فترة التقرير">
+      <button id="wkAll" type="button" class="btn wk-btn active" onclick="setDashRange('all')">كل الفترات</button>
+      <button id="wkThis" type="button" class="btn wk-btn" onclick="setDashRange('this')">هذا الأسبوع</button>
+      <button id="wkLast" type="button" class="btn wk-btn" onclick="setDashRange('last')">الأسبوع الماضي</button>
+      <span class="week-custom">
+        <label for="dashFrom">من <input id="dashFrom" type="date" onchange="applyDashRange(false)"></label>
+        <label for="dashTo">إلى <input id="dashTo" type="date" onchange="applyDashRange(false)"></label>
+        <button class="btn" type="button" onclick="applyDashRange(true)">عرض الفترة</button>
+      </span>
     </div>
+    <div id="dashPeriod" class="notice"></div>
+    <div id="dashCards" class="dash-kpis"></div>
+    <div class="row">
+      <input id="dashSearch" placeholder="بحث باسم الطالب أو المدرسة..." oninput="renderDashboard()">
+      <button class="btn primary" type="button" onclick="printWeeklyReport()" title="يطبع الفترة المحددة أعلاه">🖨️ طباعة التقرير</button>
+      <button class="btn danger" type="button" onclick="clearData()">مسح كل البيانات</button>
+    </div>
+    <h3>👥 بيانات الطلاب والاجتياز والإنجازات</h3>
     <div id="dashTable"></div>
+    <h3>🧾 سجل النتائج التفصيلي للفترة</h3>
+    <div id="dashResults"></div>
     <div class="notice" id="dashInsight"></div>
+    <h3>📈 متوسط الدرجات حسب الاختبار</h3>
+    <div id="dashBars"></div>
   </div>
 </section>
 
@@ -380,6 +393,6 @@
   <b>🏫 مدرسة الأمير نايف الثانوية — مبادرة لتحفيز ودعم طلاب ثاني وثالث ثانوي في القدرات والتحصيلي</b><br>المراجع: ناصر عبدالكريم • المعاصر • المفكر • أينشتاين + التجميعات المهمة • جميع النتائج تُحفظ محلياً في جهاز المستخدم
 </footer>
 
-<script src="app.js?v=3"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>

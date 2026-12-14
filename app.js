@@ -81,8 +81,63 @@ function getResults(){try{return JSON.parse(localStorage.getItem(LS_RESULTS))||[
 function saveUsers(u){localStorage.setItem(LS_USERS,JSON.stringify(u))}
 function saveResults(r){localStorage.setItem(LS_RESULTS,JSON.stringify(r))}
 
+// أدوات عرض لوحة المعلم والتقارير
+function escHtml(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function pad2(n){return String(n).padStart(2,'0');}
+function localDayKey(d){return d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate());}
+function normalizeDigits(v){return String(v==null?'':v).replace(/[٠-٩]/g,function(d){return '٠١٢٣٤٥٦٧٨٩'.indexOf(d);}).replace(/[۰-۹]/g,function(d){return '۰۱۲۳۴۵۶۷۸۹'.indexOf(d);});}
+function resultTime(r){
+  if(!r)return 0;
+  const ts=Number(r.ts);
+  if(Number.isFinite(ts)&&ts>0)return ts;
+  if(r.dateISO){
+    const isoKey=String(r.dateISO).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if(isoKey){const t=new Date(parseInt(isoKey[1],10),parseInt(isoKey[2],10)-1,parseInt(isoKey[3],10)).getTime();if(!Number.isNaN(t))return t;}
+    const iso=new Date(r.dateISO).getTime();if(!Number.isNaN(iso))return iso;
+  }
+  const raw=normalizeDigits(r.date).replace(/[\u200e\u200f\u061c]/g,' ').trim();
+  if(!raw)return 0;
+  const m=raw.match(/(\d{1,2})\s*[\/\-]\s*(\d{1,2})\s*[\/\-]\s*(\d{4})(?:[^\d]{0,12}(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([صم])?)?/);
+  if(m){
+    let h=parseInt(m[4]||'0',10),mi=parseInt(m[5]||'0',10),se=parseInt(m[6]||'0',10);
+    if(m[7]==='م'&&h<12)h+=12;
+    if(m[7]==='ص'&&h===12)h=0;
+    const t=new Date(parseInt(m[3],10),parseInt(m[2],10)-1,parseInt(m[1],10),h,mi,se).getTime();
+    if(!Number.isNaN(t))return t;
+  }
+  const fallback=Date.parse(raw);
+  return Number.isNaN(fallback)?0:fallback;
+}
+function resultDay(r){const t=resultTime(r);return t?localDayKey(new Date(t)):'';}
+function resultDateLabel(r){
+  const raw=String(r&&r.date!=null?r.date:'').trim();
+  if(raw){
+    const short=raw.split(/[،,]/)[0].replace(/[\u200e\u200f\u061c]/g,'').trim();
+    if(short)return short;
+  }
+  const day=resultDay(r);
+  return day?fmtDayKey(day):'—';
+}
+function fmtDayKey(key){
+  if(!key)return '—';
+  const p=key.split('-').map(Number);
+  if(p.length!==3||p.some(n=>!Number.isFinite(n)))return key;
+  return new Date(p[0],p[1]-1,p[2]).toLocaleDateString('ar-SA');
+}
+function weekRange(offset){
+  const now=new Date();now.setHours(12,0,0,0);
+  const start=new Date(now);start.setDate(now.getDate()-now.getDay()+(offset||0)*7);
+  const end=new Date(start);end.setDate(start.getDate()+6);
+  return {from:localDayKey(start),to:localDayKey(end)};
+}
+function inDashPeriod(day,range){
+  if(!range||range.kind==='all')return true;
+  if(!day)return false;
+  return day>=range.from&&day<=range.to;
+}
+
 // تنقل
-function go(id){document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.sec===id));document.querySelectorAll('.panel').forEach(p=>p.classList.remove('show'));document.getElementById('sec-'+id).classList.add('show');window.scrollTo({top:0,behavior:'smooth'});if(id==='exams')renderMyResults();if(id==='home')renderStats();if(id==='courses')renderCourses();if(id==='videos')renderVideos();if(id==='mustaqbal'){applyStoreLinks();renderMustaqbalList();}}
+function go(id){document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.sec===id));document.querySelectorAll('.panel').forEach(p=>p.classList.remove('show'));document.getElementById('sec-'+id).classList.add('show');window.scrollTo({top:0,behavior:'smooth'});if(id==='exams')renderMyResults();if(id==='home')renderStats();if(id==='courses')renderCourses();if(id==='videos')renderVideos();if(id==='mustaqbal'){applyStoreLinks();renderMustaqbalList();}if(id==='dashboard'&&document.getElementById('dashBody')&&document.getElementById('dashBody').style.display!=='none')renderDashboard();}
 document.querySelectorAll('.nav button').forEach(b=>b.onclick=()=>go(b.dataset.sec));
 function switchTab(id,btn){btn.parentElement.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));btn.classList.add('active');btn.parentElement.parentElement.querySelectorAll('.tabpanel').forEach(p=>p.classList.remove('show'));document.getElementById('tab-'+id).classList.add('show');}
 
@@ -94,7 +149,8 @@ function login(){
  const role=document.getElementById('inRole').value;
  if(!school||!name){alert('فضلاً أدخل اسم المدرسة والاسم الكامل');return;}
  if(role==='صاحب المبادرة'&&document.getElementById('inPass').value!==OWNER_CODE){alert('رمز صاحب المبادرة غير صحيح');return;}
- const user={school,name,role,date:new Date().toLocaleDateString('ar-SA')};
+ const now=new Date();
+ const user={school,name,role,date:now.toLocaleDateString('ar-SA'),dateISO:localDayKey(now)};
  localStorage.setItem(LS_USER,JSON.stringify(user));
  const users=getUsers();
  if(!users.find(u=>u.name===name&&u.school===school)) {users.push(user);saveUsers(users);}
@@ -135,7 +191,8 @@ function submitExam(auto){
  ex.qs.forEach((q,i)=>{if(answers[i]===q.a)correct++;});
  const score=Math.round(correct/ex.qs.length*100);
  const u=getUser();
- const rec={student:u.name,school:u.school,role:u.role,exam:ex.title,examId:currentExam,score,correct,total:ex.qs.length,date:new Date().toLocaleString('ar-SA')};
+ const now=new Date();
+ const rec={student:u.name,school:u.school,role:u.role,exam:ex.title,examId:currentExam,score,correct,total:ex.qs.length,date:now.toLocaleString('ar-SA'),dateISO:localDayKey(now),ts:now.getTime()};
  const res=getResults();res.push(rec);saveResults(res);
  let html='<div class="result"><h3>'+(score>=60?'🎉 أحسنت '+u.name+'!':'📝 نتيجتك يا '+u.name)+'</h3><p style="font-size:40px;margin:6px"><b>'+score+'%</b></p><p>الإجابات الصحيحة: '+correct+' من '+ex.qs.length+(auto?' (انتهى الوقت وتم التسليم تلقائياً)':'')+'</p>';
  if(score>=60){html+='<button class="btn primary" onclick=\'showCert('+JSON.stringify(score)+','+JSON.stringify(ex.title)+')\'>🎓 إصدار شهادة الشكر</button>';}
@@ -177,31 +234,255 @@ function parentFollow(all){
  document.getElementById('parentResult').innerHTML=html;
 }
 
-// لوحة صاحب المبادرة
-function openDashboard(){
- if(document.getElementById('dashPass').value!==OWNER_CODE){alert('الرمز غير صحيح');return;}
- document.getElementById('dashGate').style.display='none';document.getElementById('dashBody').style.display='block';renderDashboard();
+// لوحة المعلم وصاحب المبادرة
+let dashRange='all';
+
+function dashRangeInfo(){
+  let kind=dashRange,from='',to='';
+  if(kind==='this'||kind==='last'){
+    const r=weekRange(kind==='last'?-1:0);from=r.from;to=r.to;
+  }else if(kind==='custom'){
+    const f=document.getElementById('dashFrom'),t=document.getElementById('dashTo');
+    from=f?f.value:'';to=t?t.value:'';
+  }else{
+    kind='all';
+  }
+  if(kind!=='all'&&(!from||!to||from>to)){kind='all';from='';to='';}
+  if(kind==='all')return {kind:'all',from:'',to:'',label:'كل الفترات',note:'جميع النتائج المسجلة على هذا الجهاز حتى تاريخ العرض.'};
+  return {kind:kind,from:from,to:to,label:kind==='this'?'هذا الأسبوع':kind==='last'?'الأسبوع الماضي':'فترة مخصصة',note:'من '+fmtDayKey(from)+' إلى '+fmtDayKey(to)};
+}
+function syncDashRangeUI(){
+  const info=dashRangeInfo();
+  const f=document.getElementById('dashFrom'),t=document.getElementById('dashTo');
+  if(f)f.value=info.from||'';
+  if(t)t.value=info.to||'';
+  [['wkAll','all'],['wkThis','this'],['wkLast','last']].forEach(function(x){
+    const b=document.getElementById(x[0]);if(b)b.classList.toggle('active',info.kind===x[1]);
+  });
+}
+function setDashRange(kind){
+  dashRange=kind||'all';
+  renderDashboard();
+}
+function applyDashRange(showAlert){
+  const f=document.getElementById('dashFrom'),t=document.getElementById('dashTo');
+  const from=f?f.value:'',to=t?t.value:'';
+  if(!from||!to){if(showAlert!==false)alert('اختر تاريخ البداية والنهاية لعرض الفترة.');return;}
+  if(from>to){alert('تاريخ البداية يجب أن يسبق تاريخ النهاية.');return;}
+  dashRange='custom';
+  renderDashboard();
+}
+function collectDashData(){
+  const searchEl=document.getElementById('dashSearch');
+  const q=searchEl?searchEl.value.trim():'';
+  const range=dashRangeInfo();
+  const users=getUsers(),results=getResults();
+  const map=new Map();
+  function addStudent(name,school,isRegistered,regDate){
+    const nm=String(name||'').replace(/\s+/g,' ').trim();
+    const sc=String(school||'').replace(/\s+/g,' ').trim();
+    if(!nm)return null;
+    const key=nm+'||'+sc;
+    let st=map.get(key);
+    if(!st){st={key:key,name:nm,school:sc,registered:false,regDate:'',allResults:[]};map.set(key,st);}
+    if(isRegistered)st.registered=true;
+    if(regDate&&!st.regDate)st.regDate=regDate;
+    return st;
+  }
+  users.forEach(function(u){
+    if(!u||!u.name)return;
+    if(u.role==='ولي أمر'||u.role==='صاحب المبادرة')return;
+    addStudent(u.name,u.school,true,u.dateISO?String(u.dateISO).slice(0,10):'');
+  });
+  results.forEach(function(r){
+    if(!r||!r.student)return;
+    const st=addStudent(r.student,r.school,false,'');
+    if(st)st.allResults.push(r);
+  });
+  const qLower=q.toLowerCase();
+  const students=[];
+  map.forEach(function(st){
+    st.allResults.sort(function(a,b){return resultTime(b)-resultTime(a);});
+    st.periodResults=st.allResults.filter(function(r){return inDashPeriod(resultDay(r),range);});
+    st.tests=st.periodResults.length;
+    const scores=st.periodResults.map(function(r){const n=Number(r.score);return Number.isFinite(n)?n:0;});
+    st.scoreSum=scores.reduce(function(a,b){return a+b;},0);
+    st.best=st.tests?Math.max.apply(null,scores):0;
+    st.avg=st.tests?Math.round(st.scoreSum/scores.length):0;
+    st.passed=st.tests>0&&st.best>=60;
+    st.achievements=st.allResults.filter(function(r){const n=Number(r.score);return Number.isFinite(n)&&n>=60;}).length;
+    st.last=st.periodResults[0]||null;
+    st.lastAll=st.allResults[0]||null;
+    if(!qLower||st.name.toLowerCase().includes(qLower)||st.school.toLowerCase().includes(qLower))students.push(st);
+  });
+  students.sort(function(a,b){
+    if(a.passed!==b.passed)return a.passed?-1:1;
+    if(b.best!==a.best)return b.best-a.best;
+    if(b.tests!==a.tests)return b.tests-a.tests;
+    return a.name.localeCompare(b.name,'ar');
+  });
+  const periodResults=[];
+  students.forEach(function(st){st.periodResults.forEach(function(r){periodResults.push({r:r,st:st});});});
+  periodResults.sort(function(a,b){return resultTime(b.r)-resultTime(a.r);});
+  let registered=0,tested=0,passed=0,tests=0,achievements=0,sum=0,scored=0;
+  students.forEach(function(st){
+    if(st.registered)registered++;
+    if(st.tests){tested++;sum+=st.scoreSum;scored+=st.tests;}
+    if(st.passed)passed++;
+    tests+=st.tests;
+    achievements+=st.achievements;
+  });
+  return {search:q,range:range,students:students,periodResults:periodResults,stats:{students:students.length,registered:registered,resultOnly:Math.max(0,students.length-registered),tested:tested,passed:passed,tests:tests,achievements:achievements,avg:scored?Math.round(sum/scored):0}};
+}
+function dashStatus(st){
+  if(!st.tests)return st.allResults.length?{label:'لا نشاط في الفترة',cls:'muted'}:{label:'لم يختبر',cls:'muted'};
+  if(st.passed)return st.best>=80?{label:'متميز',cls:'ok'}:{label:'مجتاز',cls:'ok'};
+  return {label:'يحتاج دعماً',cls:'warn'};
 }
 function renderDashboard(){
- const res=getResults(),users=getUsers();
- const q=document.getElementById('dashSearch').value.trim();
- let f=res.filter(r=>!q||r.student.includes(q)||r.school.includes(q));
- const avg=f.length?Math.round(f.reduce((s,r)=>s+r.score,0)/f.length):0;
- const pass=f.filter(r=>r.score>=60).length;
- const students=new Set(f.map(r=>r.student)).size;
- document.getElementById('dashCards').innerHTML=
-  '<div class="card"><b style="font-size:26px">'+students+'</b><br><span class="muted">طالب منجز</span></div>'+
-  '<div class="card"><b style="font-size:26px">'+f.length+'</b><br><span class="muted">اختبار منجز</span></div>'+
-  '<div class="card"><b style="font-size:26px">'+avg+'%</b><br><span class="muted">متوسط عام</span></div>'+
-  '<div class="card"><b style="font-size:26px">'+pass+'</b><br><span class="muted">شهادة مستحقة</span></div>';
- const exams=[...new Set(res.map(r=>r.exam))];
- document.getElementById('dashBars').innerHTML=exams.map(e=>{const a=res.filter(r=>r.exam===e);const m=Math.round(a.reduce((s,r)=>s+r.score,0)/a.length);return '<div><b>'+e+' ('+a.length+')</b><div class="bar"><i style="width:'+m+'%"></i><span>'+m+'%</span></div></div>';}).join('')||'<p class="muted">لا بيانات بعد.</p>';
- document.getElementById('dashTable').innerHTML=f.length?('<table><tr><th>الطالب</th><th>المدرسة</th><th>الاختبار</th><th>الدرجة</th><th>المصدر</th><th>التاريخ</th></tr>'+f.slice().reverse().map(r=>'<tr><td>'+r.student+'</td><td>'+r.school+'</td><td>'+r.exam+'</td><td><b>'+r.score+'%</b></td><td>'+(r.source||'المنصة')+'</td><td>'+r.date+'</td></tr>').join('')+'</table>'):'<p class="muted">لا نتائج مطابقة.</p>';
- document.getElementById('dashInsight').innerHTML='<b>📈 تحليل تلقائي:</b> '+(f.length?('المتوسط العام '+avg+'%. '+(avg>=75?'المستوى ممتاز — كرّم المتفوقين ووسّع التجميعات.':avg>=60?'المستوى جيد — ركّز الدعم على الحاصلين تحت 60%.':'المستوى يحتاج تدخل — كثّف حصص التأسيس في الكمي والمفاهيم العلمية.')):'ابدأ بنشر رابط المنصة على المدارس لجمع أول دفعة بيانات.');
+  if(!document.getElementById('dashCards'))return;
+  syncDashRangeUI();
+  const data=collectDashData(),s=data.stats;
+  const support=Math.max(0,s.tested-s.passed);
+  const studentsLabel=data.search?'طلاب مطابقون':'إجمالي الطلاب';
+  document.getElementById('dashPeriod').innerHTML='<b>📅 '+escHtml(data.range.label)+':</b> '+escHtml(data.range.note)+(data.search?' • <b>البحث:</b> «'+escHtml(data.search)+'»':'')+'<br><small class="muted">تُعرض البيانات المحفوظة محلياً على هذا الجهاز فقط.</small>';
+  document.getElementById('dashCards').innerHTML=
+    '<div class="card dash-kpi"><b>'+s.students+'</b><span>'+studentsLabel+'</span><small>'+s.registered+' مسجل • '+s.resultOnly+' من النتائج</small></div>'+
+    '<div class="card dash-kpi"><b>'+s.tested+'</b><span>اختبروا في الفترة</span><small>من أصل '+s.students+' طالب</small></div>'+
+    '<div class="card dash-kpi"><b>'+s.passed+'</b><span>مجتازون (60%+)</span><small>'+support+' بحاجة إلى دعم</small></div>'+
+    '<div class="card dash-kpi"><b>'+s.tests+'</b><span>اختبارات الفترة</span><small>محاولة مسجلة</small></div>'+
+    '<div class="card dash-kpi"><b>'+s.achievements+'</b><span>إنجازات / شهادات</span><small>تراكمي (60%+)</small></div>'+
+    '<div class="card dash-kpi"><b>'+s.avg+'%</b><span>متوسط الدرجات</span><small>خلال الفترة المحددة</small></div>';
+  const tableHost=document.getElementById('dashTable');
+  if(data.students.length){
+    let html='<div class="table-wrap"><table class="dash-table"><thead><tr><th>الطالب / المدرسة</th><th>اختبارات الفترة</th><th>أفضل نتيجة</th><th>المتوسط</th><th>الاجتياز</th><th>الإنجازات</th><th>آخر اختبار</th><th>الحالة</th></tr></thead><tbody>';
+    data.students.forEach(function(st){
+      const status=dashStatus(st);
+      const last=st.last?resultDateLabel(st.last):'—';
+      const studentNote=st.registered?'':'<br><small class="muted">من النتائج المرفوعة</small>';
+      html+='<tr><td class="dash-name"><b>'+escHtml(st.name)+'</b><br><small class="muted">'+escHtml(st.school||'—')+studentNote+'</small></td>'+
+        '<td>'+st.tests+'</td><td>'+(st.tests?'<b>'+st.best+'%</b>':'—')+'</td><td>'+(st.tests?st.avg+'%':'—')+'</td>'+
+        '<td>'+(st.tests?(st.passed?'✅ ناجح':'❌ لم يجتز'):'—')+'</td><td><b>'+st.achievements+'</b></td>'+
+        '<td>'+escHtml(last)+'</td><td><span class="dash-tag '+status.cls+'">'+status.label+'</span></td></tr>';
+    });
+    html+='</tbody></table></div><p class="muted">الاجتياز = أفضل نتيجة اختبار خلال الفترة ≥ 60% • الإنجازات = عدد الشهادات التراكمية المستحقة (كل اختبار 60%+).</p>';
+    tableHost.innerHTML=html;
+  }else{
+    tableHost.innerHTML='<div class="card"><p class="muted">'+(data.search?'لا يوجد طلاب أو نتائج مطابقة للبحث.':'لا توجد بيانات طلاب بعد — سجّل الطلاب نتائجهم أو ارفع تقدّمهم من تطبيق مستقبلهم.')+'</p></div>';
+  }
+  const detailHost=document.getElementById('dashResults');
+  if(data.periodResults.length){
+    let html='<div class="table-wrap"><table class="dash-table"><thead><tr><th>الطالب</th><th>المدرسة</th><th>الاختبار</th><th>الدرجة</th><th>صح / الكلي</th><th>المصدر</th><th>التاريخ</th></tr></thead><tbody>';
+    data.periodResults.forEach(function(x){
+      const r=x.r;
+      const correct=(r.correct!=null&&r.correct!=='—'&&r.total!=null&&r.total!=='—')?r.correct+' / '+r.total:'—';
+      html+='<tr><td class="dash-name"><b>'+escHtml(x.st.name)+'</b></td><td>'+escHtml(x.st.school||'—')+'</td><td>'+escHtml(r.exam||'—')+'</td><td><b>'+escHtml(r.score)+'%</b></td><td>'+escHtml(correct)+'</td><td>'+escHtml(r.source||'المنصة')+'</td><td>'+escHtml(resultDateLabel(r))+'</td></tr>';
+    });
+    html+='</tbody></table></div>';
+    detailHost.innerHTML=html;
+  }else{
+    const msg=data.search?'لا توجد نتائج مطابقة للبحث في الفترة المحددة.':(data.range.kind==='all'?'لا توجد نتائج مسجلة بعد.':'لا توجد نتائج داخل الفترة المحددة.');
+    detailHost.innerHTML='<div class="card"><p class="muted">'+msg+'</p></div>';
+  }
+  const bars={};
+  data.periodResults.forEach(function(x){
+    const key=x.r.exam||'اختبار';
+    if(!bars[key])bars[key]={sum:0,count:0};
+    const n=Number(x.r.score);bars[key].sum+=Number.isFinite(n)?n:0;bars[key].count++;
+  });
+  const examKeys=Object.keys(bars);
+  document.getElementById('dashBars').innerHTML=examKeys.length?examKeys.map(function(e){
+    const avg=Math.round(bars[e].sum/bars[e].count);
+    return '<div><b>'+escHtml(e)+' ('+bars[e].count+')</b><div class="bar"><i style="width:'+Math.max(0,Math.min(100,avg))+'%"></i><span>'+avg+'%</span></div></div>';
+  }).join(''):'<p class="muted">لا اختبارات داخل الفترة المحددة.</p>';
+  let insight;
+  if(!data.students.length){
+    insight='ابدأ بنشر رابط المنصة على المدارس لجمع أول دفعة بيانات.';
+  }else if(!s.tests){
+    insight='لا توجد اختبارات في الفترة المحددة. جرّب «كل الفترات» أو الأسبوع الماضي، أو تابع الطلاب غير المختبرين.';
+  }else{
+    const rate=Math.round(s.passed/Math.max(1,s.tested)*100);
+    const top=data.students.filter(function(st){return st.tests;})[0];
+    const tone=s.avg>=75?'المستوى ممتاز — كرّم المتفوقين ووسّع التجميعات.':s.avg>=60?'المستوى جيد — ركّز الدعم على الحاصلين تحت 60%.':'المستوى يحتاج تدخلاً — كثّف حصص التأسيس في الكمي والمفاهيم العلمية.';
+    insight='متوسط الفترة '+s.avg+'%، واجتاز '+s.passed+' من '+s.tested+' طالباً ('+rate+'%). '+tone+
+      (top?' أعلى نتيجة: '+escHtml(top.name)+' ('+top.best+'%).':'')+
+      ' الإنجازات التراكمية: '+s.achievements+'.';
+  }
+  document.getElementById('dashInsight').innerHTML='<b>📈 تحليل تلقائي:</b> '+insight;
 }
-function clearData(){if(confirm('مسح كل النتائج والمستخدمين؟')){localStorage.removeItem(LS_RESULTS);localStorage.removeItem(LS_USERS);renderDashboard();renderStats();}}
+function printWeeklyReport(){
+  const data=collectDashData(),s=data.stats;
+  const support=Math.max(0,s.tested-s.passed);
+  const rangeText=data.range.kind==='all'?'كل الفترات':fmtDayKey(data.range.from)+' — '+fmtDayKey(data.range.to);
+  const reportTitle=data.range.kind==='all'?'تقرير أداء الطلاب — كل الفترات':'التقرير الأسبوعي لأداء الطلاب';
+  const studentsRows=data.students.length?data.students.map(function(st){
+    const status=dashStatus(st);
+    const last=st.last?resultDateLabel(st.last):'—';
+    return '<tr><td class="name">'+escHtml(st.name)+'<br><small>'+escHtml(st.school||'—')+'</small></td>'+
+      '<td>'+st.tests+'</td><td>'+(st.tests?st.best+'%':'—')+'</td><td>'+(st.tests?st.avg+'%':'—')+'</td>'+
+      '<td>'+(st.tests?(st.passed?'✅ ناجح':'❌ لم يجتز'):'—')+'</td><td>'+st.achievements+'</td>'+
+      '<td>'+escHtml(last)+'</td><td><span class="tag '+status.cls+'">'+status.label+'</span></td></tr>';
+  }).join(''):'<tr><td colspan="8">لا توجد بيانات طلاب في هذه الفترة.</td></tr>';
+  const detailRows=data.periodResults.length?data.periodResults.map(function(x){
+    const r=x.r;
+    const correct=(r.correct!=null&&r.correct!=='—'&&r.total!=null&&r.total!=='—')?r.correct+' / '+r.total:'—';
+    return '<tr><td class="name">'+escHtml(x.st.name)+'</td><td>'+escHtml(x.st.school||'—')+'</td><td>'+escHtml(r.exam||'—')+'</td><td>'+escHtml(r.score)+'%</td><td>'+escHtml(correct)+'</td><td>'+escHtml(r.source||'المنصة')+'</td><td>'+escHtml(resultDateLabel(r))+'</td></tr>';
+  }).join(''):'<tr><td colspan="7">لا توجد نتائج تفصيلية في الفترة المحددة.</td></tr>';
+  const searchNote=data.search?'<p class="note"><b>نتائج البحث:</b> '+escHtml(data.search)+' — التقرير يعرض الطلاب المطابقين فقط.</p>':'';
+  const html=[
+    '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>'+escHtml(reportTitle)+' — مدرسة الأمير نايف الثانوية</title>',
+    '<style>',
+    '@page{size:A4 landscape;margin:10mm}',
+    '*{box-sizing:border-box}body{font-family:"Segoe UI",Tahoma,Arial,sans-serif;color:#0f172a;background:#fff;margin:0;padding:18px;line-height:1.6}',
+    '.no-print{text-align:left;margin-bottom:8px}.no-print button{border:0;border-radius:8px;padding:8px 16px;margin-right:6px;background:#0f766e;color:#fff;font-weight:700;cursor:pointer}',
+    '.rep-head{display:flex;justify-content:space-between;gap:20px;border-bottom:3px solid #0f766e;padding-bottom:10px;margin-bottom:10px}',
+    '.rep-head h1{margin:0 0 4px;font-size:21px;color:#115e59}.rep-head p{margin:2px 0;font-size:12px;color:#475569}.rep-brand{text-align:left;font-size:12px;color:#475569;white-space:nowrap}',
+    '.meta{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:8px;background:#f1f5f9;border-radius:8px;padding:8px 10px;font-size:12px;margin-bottom:10px}',
+    '.kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin:10px 0 12px}.kpi{border:1px solid #e2e8f0;border-radius:8px;text-align:center;padding:7px 4px}.kpi b{display:block;font-size:20px;color:#0f766e}.kpi span{font-size:11px;color:#475569}',
+    'h2{font-size:15px;margin:14px 0 6px;color:#115e59;border-right:4px solid #f59e0b;padding-right:8px}',
+    'table{width:100%;border-collapse:collapse;font-size:11px;margin-bottom:8px}th,td{border:1px solid #cbd5e1;padding:5px;text-align:center;vertical-align:middle}th{background:#115e59;color:#fff;font-weight:700}tbody tr:nth-child(even){background:#f8fafc}.name{text-align:right;font-weight:700}.name small{font-weight:400;color:#64748b}',
+    '.tag{display:inline-block;border-radius:20px;padding:1px 7px;font-size:10px;font-weight:700;white-space:nowrap}.tag.ok{background:#dcfce7;color:#166534}.tag.warn{background:#fee2e2;color:#991b1b}.tag.muted{background:#e2e8f0;color:#475569}',
+    '.note{background:#e0f2fe;border-radius:6px;padding:7px 9px;font-size:11px;margin:6px 0}.muted{color:#64748b}',
+    '.sign{display:flex;justify-content:space-between;margin-top:22px;font-size:12px;color:#334155}',
+    '.foot{margin-top:14px;border-top:1px solid #cbd5e1;padding-top:7px;font-size:10px;color:#64748b;text-align:center}',
+    '@media print{.no-print{display:none!important}body{padding:0}tr{page-break-inside:avoid}thead{display:table-header-group}.kpis{grid-template-columns:repeat(6,1fr)}th{background:#e2e8f0!important;color:#0f172a!important}}',
+    '</style></head><body>',
+    '<div class="no-print"><button onclick="window.print()">🖨️ طباعة</button><button onclick="window.close()">إغلاق</button></div>',
+    '<div class="rep-head"><div><h1>'+escHtml(reportTitle)+'</h1><p>مبادرة لتحفيز ودعم طلاب ثاني وثالث ثانوي في القدرات والتحصيلي</p><p>مدرسة الأمير نايف الثانوية</p></div><div class="rep-brand">إدارة المبادرة<br><b>مدرسة الأمير نايف الثانوية</b></div></div>',
+    '<div class="meta"><div><b>الفترة:</b> '+escHtml(rangeText)+'</div><div><b>تاريخ الإصدار:</b> '+escHtml(new Date().toLocaleDateString('ar-SA'))+'</div><div><b>الطلاب في التقرير:</b> '+s.students+' • <b>اختبروا:</b> '+s.tested+' • <b>اجتازوا:</b> '+s.passed+'</div></div>',
+    searchNote,
+    '<div class="kpis">'+
+      '<div class="kpi"><b>'+s.students+'</b><span>طالب</span></div>'+
+      '<div class="kpi"><b>'+s.registered+'</b><span>مسجل</span></div>'+
+      '<div class="kpi"><b>'+s.tested+'</b><span>اختبروا</span></div>'+
+      '<div class="kpi"><b>'+s.passed+'</b><span>مجتازون 60%+</span></div>'+
+      '<div class="kpi"><b>'+s.tests+'</b><span>اختبار</span></div>'+
+      '<div class="kpi"><b>'+s.achievements+'</b><span>إنجاز/شهادة</span></div>'+
+    '</div>',
+    '<h2>ملخص أداء الطلاب</h2>',
+    '<table><thead><tr><th>الطالب / المدرسة</th><th>اختبارات الفترة</th><th>أفضل نتيجة</th><th>المتوسط</th><th>الاجتياز</th><th>الإنجازات التراكمية</th><th>آخر اختبار</th><th>الحالة</th></tr></thead><tbody>'+studentsRows+'</tbody></table>',
+    '<p class="note">الاجتياز = أفضل نتيجة اختبار خلال الفترة ≥ 60%، والإنجازات = عدد الشهادات التراكمية المستحقة (كل اختبار 60%+). الطلاب الذين لم يختبروا يظهرون أيضاً لمتابعة بياناتهم.</p>',
+    '<h2>سجل الاختبارات التفصيلي في الفترة</h2>',
+    '<table><thead><tr><th>الطالب</th><th>المدرسة</th><th>الاختبار</th><th>الدرجة</th><th>صح / الكلي</th><th>المصدر</th><th>التاريخ</th></tr></thead><tbody>'+detailRows+'</tbody></table>',
+    '<p class="note"><b>ملخص الدعم:</b> '+s.passed+' مجتاز • '+support+' بحاجة إلى دعم • متوسط الدرجات '+s.avg+'%.</p>',
+    '<div class="sign"><span>إعداد: إدارة المبادرة — مدرسة الأمير نايف الثانوية</span><span>التوقيع: ____________________</span></div>',
+    '<div class="foot">تم إصدار هذا التقرير من منصة المبادرة • البيانات معروضة من السجلات المحفوظة محلياً على هذا الجهاز.</div>',
+    '</body></html>'
+  ].join('');
+  const win=window.open('','_blank');
+  if(!win){alert('يرجى السماح بالنوافذ المنبثقة لطباعة التقرير.');return;}
+  win.document.open();win.document.write(html);win.document.close();win.focus();
+  setTimeout(function(){try{win.print();}catch(e){}},400);
+}
+function clearData(){if(confirm('مسح كل النتائج والمستخدمين؟')){localStorage.removeItem(LS_RESULTS);localStorage.removeItem(LS_USERS);dashRange='all';renderDashboard();renderStats();renderMyResults();}}
 
 renderUser();renderStats();renderMyResults();
+window.addEventListener('storage',function(e){
+ if(e.key!==LS_RESULTS&&e.key!==LS_USERS)return;
+ renderStats();
+ const body=document.getElementById('dashBody');
+ if(body&&body.style.display!=='none')renderDashboard();
+});
 
 // ===== مكتبة فيديو يوتيوب =====
 const LS_VIDEOS='omar_videos';
@@ -295,8 +576,8 @@ function uploadMustaqbal(){
  const ex=document.getElementById('mExam').value;
  const score=parseInt(document.getElementById('mScore').value,10);
  if(!st||!sc||isNaN(score)||score<0||score>100){alert('أكمل البيانات والدرجة من 0 إلى 100');return;}
- const res=getResults();
- res.push({student:st,school:sc,role:'طالب',exam:ex+' (عبر مستقبلهم)',examId:'external',score,correct:'—',total:'—',date:new Date().toLocaleString('ar-SA'),source:'تطبيق مستقبلهم'});
+ const res=getResults();const now=new Date();
+ res.push({student:st,school:sc,role:'طالب',exam:ex+' (عبر مستقبلهم)',examId:'external',score,correct:'—',total:'—',date:now.toLocaleString('ar-SA'),dateISO:localDayKey(now),ts:now.getTime(),source:'تطبيق مستقبلهم'});
  saveResults(res);renderStats();renderMustaqbalList();
  document.getElementById('mustaqbalMsg').innerHTML='<div class="notice">✅ تم رفع تقدم <b>'+st+'</b> ('+score+'%) — يظهر الآن في لوحة ولي الأمر وصاحب المبادرة.</div>';
 }
